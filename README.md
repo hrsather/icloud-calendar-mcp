@@ -57,7 +57,7 @@ uv run icloud-calendar-mcp
 | `MCP_BEARER_TOKEN` | sse only | Token clients must send as `Authorization: Bearer <token>` |
 | `ICLOUD_MCP_READ_ONLY` | no | `true` hides `create_event`, `update_event` and `delete_event` |
 | `ICLOUD_MCP_TIMEZONE` / `TZ` | no | IANA timezone applied to times without an offset (default `UTC`), e.g. `Europe/London` |
-| `ICLOUD_CALDAV_URL` | no | CalDAV endpoint (default `https://caldav.icloud.com`) |
+| `ICLOUD_CALDAV_URL` | no | CalDAV endpoint (default `https://caldav.icloud.com`); use https, since credentials are sent to it |
 
 Each of `ICLOUD_APPLE_ID`, `ICLOUD_APP_PASSWORD` and `MCP_BEARER_TOKEN` also accepts a `_FILE`
 variant (for example `ICLOUD_APP_PASSWORD_FILE=/run/secrets/app_password`) for container secrets.
@@ -167,8 +167,8 @@ Deployed in the `hrsather/homelab` repo at `apps/calendar-mcp` (`deployment.yaml
 `kustomization.yaml`). It runs one replica of `ghcr.io/hrsather/icloud-calendar-mcp` pinned to a
 release tag, with `--transport sse --host 0.0.0.0` on port 8080 behind a ClusterIP service.
 `ICLOUD_APPLE_ID`, `ICLOUD_APP_PASSWORD` and `MCP_BEARER_TOKEN` come from a Kubernetes secret;
-`ICLOUD_MCP_TIMEZONE` is set in the manifest. To upgrade, push a `vX.Y.Z` tag here (see below),
-then bump the image tag in homelab.
+`ICLOUD_MCP_TIMEZONE` is set in the manifest. To upgrade, bump `version` in `pyproject.toml` and merge,
+push a matching `vX.Y.Z` tag (see below), then bump the image tag in homelab.
 
 ## Automations
 
@@ -185,7 +185,7 @@ On events:
 - **CI** (`.github/workflows/ci.yml`): on pull requests and pushes to `main`, runs ruff check, ruff
   format check, mypy and pytest, then builds the image and runs `scripts/smoke.sh`.
 - **Release** (`.github/workflows/release.yml`): on `vX.Y.Z` tags, checks the tag matches
-  `pyproject.toml`, reruns the checks and smoke test, pushes a multi-arch image to
+  `pyproject.toml`, reruns ruff check, mypy, pytest and the smoke test, pushes a multi-arch image to
   `ghcr.io/hrsather/icloud-calendar-mcp` with an attestation, and creates a GitHub Release.
 
 ## License
