@@ -25,8 +25,8 @@ Revoke it from the same page at any time.
 
 ```sh
 docker run --rm -i \
-  -e ICLOUD_APPLE_ID=user@example.com \
-  -e ICLOUD_APP_PASSWORD=abcd-efgh-ijkl-mnop \
+  -e ICLOUD_APPLE_ID=<apple-id> \
+  -e ICLOUD_APP_PASSWORD=<app-specific-password> \
   ghcr.io/hrsather/icloud-calendar-mcp:latest
 ```
 
@@ -57,6 +57,7 @@ uv run icloud-calendar-mcp
 | `MCP_BEARER_TOKEN` | sse only | Token clients must send as `Authorization: Bearer <token>` |
 | `ICLOUD_MCP_READ_ONLY` | no | `true` hides `create_event`, `update_event` and `delete_event` |
 | `ICLOUD_MCP_TIMEZONE` / `TZ` | no | IANA timezone applied to times without an offset (default `UTC`), e.g. `Europe/London` |
+| `ICLOUD_CALDAV_URL` | no | CalDAV endpoint (default `https://caldav.icloud.com`); use https, since credentials are sent to it |
 
 Each of `ICLOUD_APPLE_ID`, `ICLOUD_APP_PASSWORD` and `MCP_BEARER_TOKEN` also accepts a `_FILE`
 variant (for example `ICLOUD_APP_PASSWORD_FILE=/run/secrets/app_password`) for container secrets.
@@ -75,8 +76,8 @@ Command line: `--transport stdio|sse` (default `stdio`), `--host` (default `127.
       "command": "uvx",
       "args": ["--from", "git+https://github.com/hrsather/icloud-calendar-mcp", "icloud-calendar-mcp"],
       "env": {
-        "ICLOUD_APPLE_ID": "user@example.com",
-        "ICLOUD_APP_PASSWORD": "abcd-efgh-ijkl-mnop"
+        "ICLOUD_APPLE_ID": "<apple-id>",
+        "ICLOUD_APP_PASSWORD": "<app-specific-password>"
       }
     }
   }
@@ -87,8 +88,8 @@ Command line: `--transport stdio|sse` (default `stdio`), `--host` (default `127.
 
 ```sh
 claude mcp add icloud-calendar \
-  -e ICLOUD_APPLE_ID=user@example.com \
-  -e ICLOUD_APP_PASSWORD=abcd-efgh-ijkl-mnop \
+  -e ICLOUD_APPLE_ID=<apple-id> \
+  -e ICLOUD_APP_PASSWORD=<app-specific-password> \
   -- uvx --from git+https://github.com/hrsather/icloud-calendar-mcp icloud-calendar-mcp
 ```
 
@@ -98,8 +99,8 @@ Run the server where the client can reach it:
 
 ```sh
 docker run -p 8080:8080 \
-  -e ICLOUD_APPLE_ID=user@example.com \
-  -e ICLOUD_APP_PASSWORD=abcd-efgh-ijkl-mnop \
+  -e ICLOUD_APPLE_ID=<apple-id> \
+  -e ICLOUD_APP_PASSWORD=<app-specific-password> \
   -e MCP_BEARER_TOKEN="$(openssl rand -hex 32)" \
   ghcr.io/hrsather/icloud-calendar-mcp:latest --transport sse --host 0.0.0.0
 ```
@@ -137,6 +138,55 @@ Errors are returned as plain strings (for example `event not found: 'abc'`).
   errors are passed through as short messages.
 - iCloud may rate-limit heavy use.
 - Other CalDAV providers may work but are untested and unsupported.
+
+## Development
+
+```sh
+uv sync
+uv run pytest
+uv run ruff check
+uv run ruff format --check
+uv run mypy
+```
+
+The tests do not contact iCloud. To smoke-test the container (stdio `initialize`, and SSE
+returning 401 without a token and 200 with one):
+
+```sh
+docker build -t icloud-calendar-mcp:dev .
+scripts/smoke.sh icloud-calendar-mcp:dev
+```
+
+The server exits if `ICLOUD_APPLE_ID` or `ICLOUD_APP_PASSWORD` is unset, but it does not contact
+iCloud until a tool is called, so dummy values are enough to check that it starts and answers MCP
+`initialize`.
+
+## Deployment
+
+Deployed in the `hrsather/homelab` repo at `apps/calendar-mcp` (`deployment.yaml`, `service.yaml`,
+`kustomization.yaml`). It runs one replica of `ghcr.io/hrsather/icloud-calendar-mcp` pinned to a
+release tag, with `--transport sse --host 0.0.0.0` on port 8080 behind a ClusterIP service.
+`ICLOUD_APPLE_ID`, `ICLOUD_APP_PASSWORD` and `MCP_BEARER_TOKEN` come from a Kubernetes secret;
+`ICLOUD_MCP_TIMEZONE` is set in the manifest. To upgrade, bump `version` in `pyproject.toml` and merge,
+push a matching `vX.Y.Z` tag (see below), then bump the image tag in homelab.
+
+## Automations
+
+None scheduled outside GitHub. Scheduled GitHub jobs:
+
+- **CodeQL** (`.github/workflows/codeql.yml`): weekly, Mondays 04:17 UTC; also on pull requests
+  and pushes to `main`.
+- **Scorecard** (`.github/workflows/scorecard.yml`): weekly, Mondays 05:41 UTC; also on pushes to
+  `main`.
+- **Dependabot** (`.github/dependabot.yml`): weekly update checks.
+
+On events:
+
+- **CI** (`.github/workflows/ci.yml`): on pull requests and pushes to `main`, runs ruff check, ruff
+  format check, mypy and pytest, then builds the image and runs `scripts/smoke.sh`.
+- **Release** (`.github/workflows/release.yml`): on `vX.Y.Z` tags, checks the tag matches
+  `pyproject.toml`, reruns ruff check, mypy, pytest and the smoke test, pushes a multi-arch image to
+  `ghcr.io/hrsather/icloud-calendar-mcp` with an attestation, and creates a GitHub Release.
 
 ## License
 
